@@ -62,7 +62,6 @@ NES_Emulator/
 │   ├── ppu/
 │   └── rom/
 ├── tests/
-├── platform_linux/
 ├── platform_windows/
 │   ├── graphics/
 │   ├── resources/
