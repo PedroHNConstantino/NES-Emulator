@@ -1270,10 +1270,35 @@ int graphics_init(Graphics *graphics) {
         return -1;
     }
 
-    graphics->font = TTF_OpenFont(
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        14
-    );
+    /*
+     * Primeiro tenta carregar a fonte incluída no AppImage.
+     * Se estiver executando normalmente no Linux, usa os
+     * caminhos tradicionais do sistema.
+     */
+
+    const char *appdir = getenv("APPDIR");
+
+    if (appdir != NULL) {
+        char bundled_font[1024];
+
+        int result = snprintf(
+            bundled_font,
+            sizeof(bundled_font),
+            "%s/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            appdir
+        );
+
+        if (result > 0 && result < (int)sizeof(bundled_font)) {
+            graphics->font = TTF_OpenFont(bundled_font, 14);
+        }
+    }
+
+    if (graphics->font == NULL) {
+        graphics->font = TTF_OpenFont(
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            14
+        );
+    }
 
     if (graphics->font == NULL) {
         graphics->font = TTF_OpenFont(
@@ -2926,12 +2951,37 @@ int graphics_select_rom(
 
     path[0] = '\0';
 
-    const char *command =
-        "zenity --file-selection "
-        "--title='Selecionar ROM do Nintendo NES' "
-        "--file-filter='ROMs NES | *.nes *.NES *.zip *.ZIP' "
-        "--file-filter='Todos os arquivos | *' "
-        "2>/dev/null";
+    char command[1024];
+
+    const char *appdir = getenv("APPDIR");
+
+    if (appdir != NULL) {
+        int result = snprintf(
+            command,
+            sizeof(command),
+            "\"%s/usr/bin/zenity\" "
+            "--file-selection "
+            "--title='Selecionar ROM do Nintendo NES' "
+            "--file-filter='ROMs NES | *.nes *.NES *.zip *.ZIP' "
+            "--file-filter='Todos os arquivos | *' "
+            "2>/dev/null",
+            appdir
+        );
+
+        if (result < 0 || result >= (int)sizeof(command)) {
+            return -1;
+        }
+    } else {
+        snprintf(
+            command,
+            sizeof(command),
+            "zenity --file-selection "
+            "--title='Selecionar ROM do Nintendo NES' "
+            "--file-filter='ROMs NES | *.nes *.NES *.zip *.ZIP' "
+            "--file-filter='Todos os arquivos | *' "
+            "2>/dev/null"
+        );
+    }
 
     FILE *dialog = popen(command, "r");
 
@@ -2944,17 +2994,16 @@ int graphics_select_rom(
         return 1;
     }
 
-    pclose(dialog);
+    int status = pclose(dialog);
 
     path[strcspn(path, "\r\n")] = '\0';
 
-    if (path[0] == '\0') {
+    if (status != 0 || path[0] == '\0') {
         return 1;
     }
 
     return 0;
 }
-
 bool graphics_audio_available(const Graphics *graphics) {
     return graphics != NULL &&
            graphics->audio_initialized &&

@@ -19,7 +19,7 @@ jobs:
   linux-build:
     name: Build Linux
     if: endsWith(github.ref, '-Linux')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
 
     steps:
       - name: Baixar código
@@ -35,7 +35,13 @@ jobs:
             python3 \
             libzip-dev \
             libsdl2-dev \
-            libsdl2-ttf-dev
+            libsdl2-ttf-dev \
+            zenity \
+            fonts-dejavu-core \
+            file \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libgirepository1.0-dev
 
       - name: Criar ROM fictícia para os testes
         run: |
@@ -58,8 +64,11 @@ jobs:
 
           zip_path = rom_dir / "Super Mario Bros. (World).zip"
 
-          with zipfile.ZipFile(zip_path, "w",
-                               compression=zipfile.ZIP_DEFLATED) as archive:
+          with zipfile.ZipFile(
+              zip_path,
+              "w",
+              compression=zipfile.ZIP_DEFLATED
+          ) as archive:
               archive.writestr("ci_test_fixture.nes", rom)
 
           print("ROM fictícia criada para os testes.")
@@ -77,23 +86,72 @@ jobs:
       - name: Executar testes
         run: ctest --test-dir build --output-on-failure
 
-      - name: Preparar pacote Linux
+      - name: Baixar ferramentas AppImage
         run: |
+          wget -O linuxdeploy.AppImage \
+            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+
+          wget -O linuxdeploy-plugin-gtk.sh \
+            https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh
+
+          chmod +x linuxdeploy.AppImage
+          chmod +x linuxdeploy-plugin-gtk.sh
+
+      - name: Preparar AppDir
+        run: |
+          mkdir -p AppDir/usr/share/fonts/truetype/dejavu
+          mkdir -p AppDir/usr/share/applications
+          mkdir -p AppDir/usr/share/icons/hicolor/scalable/apps
           mkdir -p release-files
 
-          if [ ! -f build/platform_linux/NES_Emulator ]; then
-            echo "Executável Linux não encontrado!"
-            exit 1
-          fi
+          cp /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
+            AppDir/usr/share/fonts/truetype/dejavu/
 
-          tar -czf release-files/NES_Emulator_Linux.tar.gz \
-            -C build/platform_linux NES_Emulator
+          cat > AppDir/NES_Emulator.desktop <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=NES Emulator
+          Comment=Emulador de Nintendo Entertainment System
+          Exec=NES_Emulator
+          Icon=NES_Emulator
+          Categories=Game;Emulator;
+          Terminal=false
+          EOF
+
+          cat > AppDir/NES_Emulator.svg <<'EOF'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+            <rect width="128" height="128" rx="18" fill="#303030"/>
+            <rect x="15" y="25" width="98" height="78" rx="10" fill="#dddddd"/>
+            <rect x="25" y="35" width="78" height="48" rx="5" fill="#303030"/>
+            <rect x="42" y="51" width="44" height="16" rx="3" fill="#888888"/>
+            <circle cx="35" cy="92" r="5" fill="#333333"/>
+            <circle cx="93" cy="92" r="5" fill="#333333"/>
+          </svg>
+          EOF
+
+      - name: Gerar AppImage
+        run: |
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          export LDAI_OUTPUT="$PWD/release-files/NES_Emulator_Linux.AppImage"
+
+          ./linuxdeploy.AppImage \
+            --appdir AppDir \
+            --executable build/platform_linux/NES_Emulator \
+            --executable /usr/bin/zenity \
+            --desktop-file AppDir/NES_Emulator.desktop \
+            --icon-file AppDir/NES_Emulator.svg \
+            --plugin gtk \
+            --output appimage
+
+          chmod +x release-files/NES_Emulator_Linux.AppImage
+
+          file release-files/NES_Emulator_Linux.AppImage
 
       - name: Enviar pacote Linux
         uses: actions/upload-artifact@v6
         with:
           name: NES_Emulator_Linux
-          path: release-files/NES_Emulator_Linux.tar.gz
+          path: release-files/NES_Emulator_Linux.AppImage
           if-no-files-found: error
 
   # ==========================================
@@ -118,7 +176,7 @@ jobs:
           tag_name: ${{ github.ref_name }}
           name: NES Emulator ${{ github.ref_name }}
           generate_release_notes: true
-          files: release-files/NES_Emulator_Linux.tar.gz
+          files: release-files/NES_Emulator_Linux.AppImage
 
   # ==========================================
   # BUILD WINDOWS
