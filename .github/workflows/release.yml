@@ -16,7 +16,7 @@ jobs:
 
     steps:
       - name: Baixar código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Instalar dependências
         run: |
@@ -76,7 +76,7 @@ jobs:
 
     steps:
       - name: Baixar código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Instalar dependências
         shell: pwsh
@@ -121,7 +121,7 @@ jobs:
           Copy-Item $exe.FullName release-files/
 
       - name: Enviar executável como artefato
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: NES_Emulator_Win
           path: release-files/NES_Emulator_Win.exe
@@ -137,13 +137,13 @@ jobs:
 
     steps:
       - name: Baixar executável Windows
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: NES_Emulator_Win
           path: release-files
 
       - name: Publicar Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: NES Emulator ${{ github.ref_name }}
