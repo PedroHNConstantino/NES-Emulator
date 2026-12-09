@@ -1,1 +1,10 @@
+# ROMs
 roms/*.zip
+
+# Executaveis e bibliotecas Windows
+platform_windows/*.exe
+platform_windows/*.dll
+
+# Builds
+build/
+build-windows/
