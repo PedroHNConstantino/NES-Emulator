@@ -8,3 +8,40 @@ platform_windows/*.dll
 # Builds
 build/
 build-windows/
+
+# Diretorios de compilacao
+build/
+build-*/
+cmake-build-*/
+
+# Arquivos compilados
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.exe
+*.out
+*.app
+
+# Executaveis do projeto
+NES_Emulator
+NES_Emulator_Win
+
+# Arquivos temporarios
+*.log
+*.tmp
+*.bak
+*.backup
+*.pre_correcao
+
+# Configuracoes locais
+.vscode/
+.idea/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+# Relatorios temporarios do CTest
+Testing/

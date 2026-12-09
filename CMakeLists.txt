@@ -31,7 +31,7 @@ if(WIN32)
 
 elseif(UNIX)
 
-    # Dependencias da versão Linux.
+    # Dependencias da versao Linux.
 
     find_package(PkgConfig REQUIRED)
 
@@ -126,6 +126,15 @@ include(CTest)
 
 if(BUILD_TESTING)
 
+    # Mantem assert() ativo mesmo em builds Release.
+    # Esta configuracao e aplicada aos alvos criados abaixo.
+
+    if(MSVC)
+        add_compile_options(/UNDEBUG)
+    else()
+        add_compile_options(-UNDEBUG)
+    endif()
+
     add_executable(cpu_tests tests/cpu_tests.c)
     target_link_libraries(cpu_tests PRIVATE nes_core)
 
@@ -168,4 +177,3 @@ if(BUILD_TESTING)
     )
 
 endif()
-
