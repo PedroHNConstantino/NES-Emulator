@@ -1,17 +1,24 @@
 
-name: Build and Release NES Emulator
+name: NES Emulator Releases
 
 on:
   push:
     tags:
-      - "v*"
+      - "v*-WIN"
+      - "v*-Linux"
 
 permissions:
   contents: write
 
 jobs:
-  linux-tests:
-    name: Build and test Linux
+
+  # ==========================================
+  # BUILD LINUX
+  # ==========================================
+
+  linux-build:
+    name: Build Linux
+    if: endsWith(github.ref, '-Linux')
     runs-on: ubuntu-latest
 
     steps:
@@ -39,15 +46,12 @@ jobs:
           rom_dir = Path("roms")
           rom_dir.mkdir(exist_ok=True)
 
-          # ROM fictícia iNES 1.0:
-          # 16 KB PRG + 8 KB CHR, Mapper 0.
           rom = bytearray(16 + 16384 + 8192)
 
           rom[0:4] = b"NES\x1a"
           rom[4] = 1
           rom[5] = 1
 
-          # Vetores de interrupção apontam para $8000.
           for offset in (0x3FFA, 0x3FFC, 0x3FFE):
               rom[16 + offset] = 0x00
               rom[16 + offset + 1] = 0x80
@@ -58,11 +62,14 @@ jobs:
                                compression=zipfile.ZIP_DEFLATED) as archive:
               archive.writestr("ci_test_fixture.nes", rom)
 
-          print(f"ROM fictícia criada: {zip_path}")
+          print("ROM fictícia criada para os testes.")
           PY
 
       - name: Configurar CMake
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON
 
       - name: Compilar Linux
         run: cmake --build build --parallel
@@ -70,8 +77,56 @@ jobs:
       - name: Executar testes
         run: ctest --test-dir build --output-on-failure
 
+      - name: Preparar pacote Linux
+        run: |
+          mkdir -p release-files
+
+          if [ ! -f build/platform_linux/NES_Emulator ]; then
+            echo "Executável Linux não encontrado!"
+            exit 1
+          fi
+
+          tar -czf release-files/NES_Emulator_Linux.tar.gz \
+            -C build/platform_linux NES_Emulator
+
+      - name: Enviar pacote Linux
+        uses: actions/upload-artifact@v6
+        with:
+          name: NES_Emulator_Linux
+          path: release-files/NES_Emulator_Linux.tar.gz
+          if-no-files-found: error
+
+  # ==========================================
+  # PUBLICAR RELEASE LINUX
+  # ==========================================
+
+  linux-release:
+    name: Publish Linux Release
+    needs: linux-build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar pacote Linux
+        uses: actions/download-artifact@v7
+        with:
+          name: NES_Emulator_Linux
+          path: release-files
+
+      - name: Publicar Release Linux
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: NES Emulator ${{ github.ref_name }}
+          generate_release_notes: true
+          files: release-files/NES_Emulator_Linux.tar.gz
+
+  # ==========================================
+  # BUILD WINDOWS
+  # ==========================================
+
   windows-build:
     name: Build Windows
+    if: endsWith(github.ref, '-WIN')
     runs-on: windows-latest
 
     steps:
@@ -105,48 +160,58 @@ jobs:
       - name: Compilar Windows
         run: cmake --build build-windows --config Release --parallel
 
-      - name: Preparar executável
+      - name: Preparar pacote Windows
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release-files
 
-          $exe = Get-ChildItem platform_windows `
-            -Filter NES_Emulator_Win.exe -Recurse |
-            Select-Object -First 1
+          $exe = "platform_windows/NES_Emulator_Win.exe"
 
-          if (-not $exe) {
-            throw "Executável NES_Emulator_Win.exe não encontrado!"
+          if (-not (Test-Path $exe)) {
+            throw "Executável Windows não encontrado!"
           }
 
-          Copy-Item $exe.FullName release-files/
+          Copy-Item $exe release-files/
 
-      - name: Enviar executável como artefato
+          Get-ChildItem platform_windows -Filter "*.dll" |
+            ForEach-Object {
+              Copy-Item $_.FullName release-files/
+            }
+
+          Copy-Item platform_windows/resources release-files/ -Recurse
+
+          Compress-Archive `
+            -Path release-files/* `
+            -DestinationPath NES_Emulator_Win.zip
+
+      - name: Enviar pacote Windows
         uses: actions/upload-artifact@v6
         with:
           name: NES_Emulator_Win
-          path: release-files/NES_Emulator_Win.exe
+          path: NES_Emulator_Win.zip
           if-no-files-found: error
 
-  create-release:
-    name: Create GitHub Release
+  # ==========================================
+  # PUBLICAR RELEASE WINDOWS
+  # ==========================================
+
+  windows-release:
+    name: Publish Windows Release
+    needs: windows-build
     runs-on: ubuntu-latest
 
-    needs:
-      - linux-tests
-      - windows-build
-
     steps:
-      - name: Baixar executável Windows
+      - name: Baixar pacote Windows
         uses: actions/download-artifact@v7
         with:
           name: NES_Emulator_Win
           path: release-files
 
-      - name: Publicar Release
+      - name: Publicar Release Windows
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: NES Emulator ${{ github.ref_name }}
           generate_release_notes: true
-          files: release-files/NES_Emulator_Win.exe
+          files: release-files/NES_Emulator_Win.zip
 
