@@ -25,9 +25,41 @@ jobs:
             build-essential \
             cmake \
             pkg-config \
+            python3 \
             libzip-dev \
             libsdl2-dev \
             libsdl2-ttf-dev
+
+      - name: Criar ROM fictícia para os testes
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          rom_dir = Path("roms")
+          rom_dir.mkdir(exist_ok=True)
+
+          # ROM fictícia iNES 1.0:
+          # 16 KB PRG + 8 KB CHR, Mapper 0.
+          rom = bytearray(16 + 16384 + 8192)
+
+          rom[0:4] = b"NES\x1a"
+          rom[4] = 1
+          rom[5] = 1
+
+          # Vetores de interrupção apontam para $8000.
+          for offset in (0x3FFA, 0x3FFC, 0x3FFE):
+              rom[16 + offset] = 0x00
+              rom[16 + offset + 1] = 0x80
+
+          zip_path = rom_dir / "Super Mario Bros. (World).zip"
+
+          with zipfile.ZipFile(zip_path, "w",
+                               compression=zipfile.ZIP_DEFLATED) as archive:
+              archive.writestr("ci_test_fixture.nes", rom)
+
+          print(f"ROM fictícia criada: {zip_path}")
+          PY
 
       - name: Configurar CMake
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
